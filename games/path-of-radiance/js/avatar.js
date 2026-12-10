@@ -62,7 +62,7 @@
     return c.toDataURL('image/jpeg', 0.85);
   };
 
-  PR.buildAvatar = function (look, opt) {
+  PR.buildProcAvatar = function (look, opt) {
     opt = opt || {}; look = Object.assign(PR.defaultLook(), look || {});
     const o = OUT[look.outfit] || OUT.azure; const skin = M(look.skin); const robe = M(o.robe); const trim = M(o.trim); const pants = M(o.pants); const sash = M(o.sash);
     const root = new T.Group(); const rig = { root, look };
@@ -113,7 +113,7 @@
   };
 
   // pose: {move:0..1, t, act:'slash'|'spin'|'blast'|'dash'|'med'|'hurt'|null, p:0..1, step:0..2, fp:bool}
-  PR.poseAvatar = function (rig, s) {
+  PR.poseProcAvatar = function (rig, s) {
     const t = s.t, mv = s.move || 0, ph = t * 9;
     const sw = Math.sin(ph) * 0.75 * mv;
     rig.legL.rotation.set(sw, 0, 0); rig.legR.rotation.set(-sw, 0, 0);
@@ -142,7 +142,9 @@
       case 'hurt': rig.chest.rotation.x = -0.4; break;
       case 'super': rig.armR.rotation.set(-3.0, 0, 0); rig.armL.rotation.set(-2.6, 0, 0.4); rig.chest.rotation.x = -0.25; rig.head.rotation.x = -0.4; break;
       case 'taunt': rig.armR.rotation.set(-1.2, 0, -0.5 + Math.sin(t * 6) * 0.4); rig.foreR.rotation.x = -1.2; break;
+      case 'windup': rig.armR.rotation.set(-2.9, 0, -0.1); break;
       case 'cower': rig.chest.rotation.x = 0.5; rig.armL.rotation.set(-2, 0, 0.6); rig.armR.rotation.set(-2, 0, -0.6); break;
     }
   };
+  PR.AV = { weapon, hairMesh, OUT };
 })();

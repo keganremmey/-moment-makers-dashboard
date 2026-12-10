@@ -1,5 +1,5 @@
 /* Game loop, controls, cultivation, meditation, missions, hero creator and friends screen. */
-(function () {
+(async function () {
   const PR = window.PR, T = THREE, W = PR.world, C = PR.combat, A = PR.audio, N = PR.net, LS = PR.LS;
   const $ = (id) => document.getElementById(id);
   const G = (PR.game = {});
@@ -35,17 +35,38 @@
   const maxHp = () => 100 * (1 + G.rank * 0.6);
 
   // ---------- three ----------
-  const canvas = $('gl');
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
-  const scene = new T.Scene(); const cam = new T.PerspectiveCamera(62, 1, 0.1, 2000);
-  function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 72 : 60; cam.updateProjectionMatrix(); }
+  const canvas = $('gl'); const X = PR.gfx;
+  await X.load((k) => { const b = document.querySelector('#loadBar i'); if (b) b.style.width = Math.round(k * 100) + '%'; $('loadTxt').textContent = k < 1 ? 'Gathering the world… ' + Math.round(k * 100) + '%' : 'Raising mountains…'; });
+  await new Promise(r => setTimeout(r, 30));
+  const renderer = X.setup(canvas);
+  const scene = new T.Scene(); const cam = new T.PerspectiveCamera(58, 1, 0.1, 2400);
+  function resize() { X.resize(); const w = innerWidth, h = innerHeight; cam.aspect = w / h; cam.fov = w < h ? 70 : 56; cam.updateProjectionMatrix(); }
   addEventListener('resize', resize); resize();
-  W.build(scene); C.init(scene);
+  W.build(scene); C.init(scene); X.apply();
+  G.notify = (a, b) => toast(a, b);
   let rig; const aura = new T.Sprite(new T.SpriteMaterial({ map: W.glowTex, color: G.look.aura, transparent: true, opacity: 0.35, blending: T.AdditiveBlending, depthWrite: false })); scene.add(aura);
   const auraRing = new T.Mesh(new T.RingGeometry(0.9, 1.05, 40), new T.MeshBasicMaterial({ color: G.look.aura, transparent: true, opacity: 0.4, blending: T.AdditiveBlending, side: T.DoubleSide, depthWrite: false })); auraRing.rotation.x = -Math.PI / 2; scene.add(auraRing);
   const shadow = new T.Mesh(new T.CircleGeometry(0.6, 20), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
-  function rebuildHero() { if (rig) scene.remove(rig.root); rig = PR.buildAvatar(G.look); scene.add(rig.root); aura.material.color.set(G.look.aura); auraRing.material.color.set(G.look.aura); }
+  function rebuildHero() { if (rig) scene.remove(rig.root); rig = PR.buildAvatar(G.look); scene.add(rig.root); aura.material.color.set(G.look.aura); auraRing.material.color.set(G.look.aura); W.heroLight.color.set(G.look.aura); }
+  // sword trail: a fading ribbon between the hilt and the tip
+  const TRN = 18; const trailPos = new Float32Array(TRN * 2 * 3), trailA = new Float32Array(TRN * 2); const trailIdx = [];
+  for (let i = 0; i < TRN - 1; i++) { const a = i * 2; trailIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const trailG = new T.BufferGeometry(); trailG.setAttribute('position', new T.BufferAttribute(trailPos, 3)); trailG.setAttribute('alpha', new T.BufferAttribute(trailA, 1)); trailG.setIndex(trailIdx);
+  const trailM = new T.ShaderMaterial({ uniforms: { c: { value: new T.Color(G.look.aura) } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    vertexShader: 'attribute float alpha;varying float vA;void main(){vA=alpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader: 'uniform vec3 c;varying float vA;void main(){gl_FragColor=vec4(c*1.6+vec3(0.25),vA*0.85);}' });
+  const trail = new T.Mesh(trailG, trailM); trail.frustumCulled = false; scene.add(trail);
+  const tipV = new T.Vector3(), baseV = new T.Vector3(); let trailOn = 0;
+  function updTrail(dt) {
+    const w = rig.weapon; const live = P.act === 'slash' || P.act === 'spin' || P.act === 'super';
+    trailOn = live ? 1 : Math.max(0, trailOn - dt * 5);
+    for (let i = TRN - 1; i > 0; i--) { for (let k = 0; k < 6; k++) trailPos[i * 6 + k] = trailPos[(i - 1) * 6 + k]; }
+    if (w && w.visible) { w.updateWorldMatrix(true, false); tipV.set(0, 1.12, 0).applyMatrix4(w.matrixWorld); baseV.set(0, 0.22, 0).applyMatrix4(w.matrixWorld); }
+    else { tipV.set(P.x, P.y + 1, P.z); baseV.copy(tipV); }
+    trailPos[0] = baseV.x; trailPos[1] = baseV.y; trailPos[2] = baseV.z; trailPos[3] = tipV.x; trailPos[4] = tipV.y; trailPos[5] = tipV.z;
+    for (let i = 0; i < TRN; i++) { const a = (1 - i / (TRN - 1)) * trailOn; trailA[i * 2] = a * 0.25; trailA[i * 2 + 1] = a; }
+    trailG.attributes.position.needsUpdate = true; trailG.attributes.alpha.needsUpdate = true; trailM.uniforms.c.value.set(G.look.aura).convertSRGBToLinear();
+  }
   rebuildHero();
 
   // ---------- UI helpers ----------
@@ -92,7 +113,7 @@
   }
   function action(k) {
     if (mode !== 'play' || G.charging || P.hp <= 0) return; A.init();
-    if (P.act && P.act !== 'dash' && P.actT < P.actDur * 0.55) { P.queued = k; return; }
+    if (!G.fromQ && (P.act && P.act !== 'dash' && P.actT < P.actDur * 0.55 || (P.queue && P.queue.length))) { P.queue = P.queue || []; if (P.queue.length < 3) P.queue.push(k); return; }
     const cdMap = { spin: 1.1, blast: 1.4, dash: 0.9 };
     if (cdMap[k] && P.cd[k] > 0) return;
     const now = t; seq.push({ k, t: now }); while (seq.length && now - seq[0].t > 1.8) seq.shift(); if (seq.length > 4) seq.shift();
@@ -187,7 +208,7 @@
   };
   function gainLight(n) { const need = R().need; save.light = Math.min(need, save.light + n); }
   G.hurtPlayer = function (d, src) {
-    if (P.inv > 0 || mode !== 'play' || G.charging) return; P.hp -= d; P.hurt = 0.25; shake = Math.max(shake, 0.18); A.sfx('hurt');
+    if (P.inv > 0 || mode !== 'play' || G.charging) return; P.hp -= d; P.hurt = 0.25; shake = Math.max(shake, 0.18); A.sfx('hurt'); if (PR.flashAvatar) PR.flashAvatar(rig, 0.7);
     if (combo > 0 && Math.random() < 0.3) { combo = 0; }
     if (P.hp <= 0) fall();
   };
@@ -371,9 +392,11 @@
     mode = 'menu'; show('ctl', false); const l = $('misList'); l.innerHTML = '';
     MISSIONS.forEach(m => { const b = document.createElement('button'); if (save.done[m.id]) b.className = 'done'; const h = document.createElement('b'); h.textContent = m.name; const s = document.createElement('span'); s.textContent = m.desc; b.append(h, s); b.onclick = () => { closeAll(); mode = 'play'; show('hud', true); show('ctl', true); if (mission) { C.clear(mission.id); C.removeBosses(); } mission = null; m.start(); }; l.appendChild(b); });
     const fr = document.createElement('button'); fr.innerHTML = '<b>Free roam</b><span></span>'; fr.querySelector('span').textContent = 'Explore the five regions, open presents and fight wandering bands. Best score ' + save.best + '.'; fr.onclick = () => { if (mission) endMission(false); closeAll(); mode = 'play'; show('hud', true); show('ctl', true); }; l.appendChild(fr);
-    $('mMusic').textContent = 'Music: ' + (A.musicOn ? 'on' : 'off'); show('menu', true);
+    $('mMusic').textContent = 'Music: ' + (A.musicOn ? 'on' : 'off'); gfxLabel(); show('menu', true);
   }
   $('bMenu').onclick = openMenu; $('mClose').onclick = () => { show('menu', false); mode = 'play'; show('ctl', true); };
+  function gfxLabel() { $('mGfx').textContent = 'Graphics: ' + ['Low', 'Medium', 'High'][X.quality]; }
+  $('mGfx').onclick = () => { X.setQuality((X.quality + 1) % 3); if (C.applyQuality) C.applyQuality(); gfxLabel(); };
   $('mMusic').onclick = () => { A.init(); A.setMusic(!A.musicOn); $('mMusic').textContent = 'Music: ' + (A.musicOn ? 'on' : 'off'); };
   $('mAvatar').onclick = () => { show('menu', false); openCreator(); };
   $('mFriends').onclick = () => { show('menu', false); openFriends(); };
@@ -491,7 +514,7 @@
     }
     P.move += ((mode === 'play' ? mag : 0) - P.move) * Math.min(1, rdt * 10);
     P.y = W.height(P.x, P.z);
-    if (P.queued && (!P.act || P.act === 'dash' || P.actT >= P.actDur * 0.55)) { const q = P.queued; P.queued = null; action(q); }
+    if (P.queue && P.queue.length && (!P.act || P.act === 'dash' || P.actT >= P.actDur * 0.55)) { G.fromQ = 1; action(P.queue.shift()); G.fromQ = 0; }
     if (P.act) { P.actT += dt; if (P.act === 'spin') rig.root.rotation.y = P.yaw + (P.actT / P.actDur) * Math.PI * 4; if (P.actT >= P.actDur) P.act = null; }
     for (const k in P.cd) P.cd[k] = Math.max(0, P.cd[k] - dt);
     P.inv = Math.max(0, P.inv - dt); P.hurt = Math.max(0, P.hurt - dt);
@@ -500,7 +523,8 @@
     // hero rig
     rig.root.position.set(P.x, P.y, P.z); if (P.act !== 'spin') rig.root.rotation.y = P.yaw;
     PR.poseAvatar(rig, { t, move: P.move, act: mode === 'med' ? 'med' : P.act, p: P.act ? P.actT / P.actDur : 0, step: P.step });
-    const fp = camMode === 'eyes' && mode === 'play'; rig.root.visible = !fp; shadow.visible = !fp; auraRing.visible = !fp;
+    const fp = camMode === 'eyes' && mode === 'play'; rig.root.visible = !fp; shadow.visible = !fp && !X.Q().shadow; auraRing.visible = !fp;
+    { const hl = W.heroLight; hl.position.set(P.x, P.y + 1.6, P.z); const tgtI = (P.act ? 0.8 : 0.2) + (mode === 'med' ? 0.8 : 0) + G.rank * 0.1 + W.env.night * 0.8; hl.intensity += (tgtI - hl.intensity) * Math.min(1, rdt * 8); hl.distance = 10 + G.rank; }
     if (rig.weapon.userData.glow) rig.weapon.userData.glow.material.opacity = 0.25 + (P.act ? 0.5 : 0) + G.rank * 0.05;
     const asz = 2.4 + G.rank * 0.6 + Math.sin(t * 3) * 0.2; aura.scale.set(asz, asz * 1.4, 1); aura.position.set(P.x, P.y + 1.1, P.z); aura.material.opacity = 0.18 + G.rank * 0.04 + (mode === 'med' ? 0.3 : 0); aura.visible = !fp;
     auraRing.position.set(P.x, P.y + 0.06, P.z); auraRing.scale.setScalar(1 + G.rank * 0.18 + Math.sin(t * 2) * 0.05); auraRing.material.opacity = 0.25 + (save.light >= R().need ? 0.4 * (0.5 + Math.sin(t * 6) * 0.5) : 0);
@@ -519,8 +543,9 @@
     if (!G.charging && slowT <= 0 && mode === 'play') { const nearN = C.attackers + (C.nearest ? 1 : 0); A.setIntensity(C.bosses.some(b => b.hp > 0 && b.st !== 'talk') || C.active > 80 ? 2 : nearN > 0 || C.active > 0 ? 1 : 0); }
     // camera
     updCamera(rdt);
+    updTrail(rdt);
     W.update(rdt, t, cam, P, scene);
-    renderer.render(scene, cam);
+    X.render(scene, cam, t, W.look); X.perf(rdt);
     N.tick(now);
     hud(now, others);
   }
@@ -551,7 +576,7 @@
       const hy = P.y + 1.68; cam.position.set(P.x + Math.sin(camYaw + Math.PI) * 0.12, hy, P.z + Math.cos(camYaw + Math.PI) * 0.12);
       fwd.set(Math.sin(camYaw + Math.PI) * Math.cos(camPitch * -1), Math.sin(-camPitch + 0.1), Math.cos(camYaw + Math.PI) * Math.cos(camPitch)); camTarget.copy(cam.position).add(fwd); cam.lookAt(camTarget);
     } else {
-      const dist = 5.4 + superCam * 4 + (mode === 'talk' ? -1 : 0) + G.rank * 0.15; const back = camYaw; const side = 0.95;
+      const dist = 6.2 + superCam * 4 + (mode === 'talk' ? -1.4 : 0) + G.rank * 0.15 + Math.min(2, C.active * 0.02); const back = camYaw; const side = 0.85;
       camTarget.set(P.x, P.y + 1.55, P.z);
       const cx = P.x + Math.sin(back) * Math.cos(camPitch) * dist + Math.cos(back) * -side, cz = P.z + Math.cos(back) * Math.cos(camPitch) * dist - Math.sin(back) * -side;
       let cy = P.y + 1.7 + Math.sin(camPitch) * dist + superCam * 2; cy = Math.max(cy, W.height(cx, cz) + 0.6);

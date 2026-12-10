@@ -139,6 +139,7 @@ textarea{min-height:80px;resize:vertical}
 .mis button b{display:block;font-family:Marcellus;font-weight:400;font-size:18px;color:var(--gold)}
 .mis button span{font-size:13px;color:var(--mut)}
 .mis button.done b::after{content:"  cleared";font-family:"Nunito Sans";font-size:12px;color:var(--jade)}
+#loadBar{width:min(260px,70vw);height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}#loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#46e0b8,#f5cc63);transition:width .2s}
 #loading{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#05070d;gap:10px}
 #flash{position:fixed;inset:0;z-index:20;pointer-events:none;background:#fff;opacity:0}
 @media(max-width:600px){#bossbar{top:calc(max(10px,env(safe-area-inset-top)) + 150px)}#mission{top:calc(max(10px,env(safe-area-inset-top)) + 100px)}#bMed{top:auto;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 230px)}#score{top:calc(max(10px,env(safe-area-inset-top)) + 64px);left:auto;right:14px;transform:none;text-align:right}.stat{min-width:150px;padding:6px 9px}.rank{font-size:14px}#score b{font-size:22px}#combo b{font-size:36px}#acts{transform:scale(.92);transform-origin:right bottom}}
@@ -147,7 +148,7 @@ textarea{min-height:80px;resize:vertical}
 </style>
 </head>
 <body>
-<div id="loading"><div class="glyph">光</div><div style="font-family:Marcellus;font-size:22px;color:#f5cc63">Path of Radiance</div><div id="loadTxt" style="color:#b9c2d3;font-size:14px">Gathering the world…</div></div>
+<div id="loading"><div class="glyph">光</div><div style="font-family:Marcellus;font-size:22px;color:#f5cc63">Path of Radiance</div><div id="loadTxt" style="color:#b9c2d3;font-size:14px">Gathering the world…</div><div id="loadBar"><i></i></div></div>
 <canvas id="gl"></canvas>
 <div id="flash"></div>
 
@@ -233,6 +234,7 @@ textarea{min-height:80px;resize:vertical}
       <button class="btn ghost" id="mFriends">Friends and co-op</button>
       <button class="btn ghost" id="mAvatar">Change hero</button>
       <button class="btn ghost" id="mMusic">Music: on</button>
+      <button class="btn ghost" id="mGfx">Graphics: High</button>
     </div>
     <button class="btn" id="mClose" style="width:100%">Return to the world</button>
   </div>
@@ -288,8 +290,19 @@ textarea{min-height:80px;resize:vertical}
 <div id="trial" class="hide"><div id="trialHud"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="js/gfx.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/avatar.js"></script>
+<script src="js/hero.js"></script>
 <script src="js/world.js"></script>
 <script src="js/combat.js"></script>
 <script src="js/net.js"></script>
